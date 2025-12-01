@@ -13,6 +13,7 @@ public class TransactionEngine implements EventHandler<BankEvent> {
     private final Long2ObjectHashMap<Account> accountStore = new Long2ObjectHashMap<>();
     private final LedgerService ledger;
     private final DatabaseService dbService;
+    private final IdGenerator idGenerator = new IdGenerator(1);
 
     // Constructor Injection
     public TransactionEngine(LedgerService ledger, DatabaseService dbService) {
@@ -141,13 +142,18 @@ public class TransactionEngine implements EventHandler<BankEvent> {
 
         // --- EXECUTION ---
 
-        // 5. Persist to Disk
-        ledger.writeTransaction(event.sourceId, event.destId, event.amount);
+        long txnId = idGenerator.nextId();
 
+        // 5. Persist to Disk
+        ledger.writeTransaction(txnId, event.sourceId, event.destId, event.amount);
         // 6. Update Memory
         src.balance -= event.amount;
         dst.balance += event.amount;
 
-        event.responseBridge.complete("{\"status\":\"SUCCESS\"}");
+        String txnRef = Long.toHexString(txnId).toUpperCase();
+
+        event.responseBridge.complete(
+                "{\"status\":\"SUCCESS\", \"reference\":\"" + txnRef + "\"}"
+        );
     }
 }

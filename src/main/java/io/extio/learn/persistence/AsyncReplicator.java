@@ -31,11 +31,11 @@ public class AsyncReplicator implements Runnable {
                 conn.setAutoCommit(false);
                 System.out.println("DB Connection Established");
 
-                String insertLedger = "INSERT INTO ledger (source_acc, dest_acc, amount, ts) VALUES (?, ?, ?, ?)";
+                // [UPDATE 1] Add 'txn_ref' to the Insert Statement
+                String insertLedger = "INSERT INTO ledger (txn_ref, source_acc, dest_acc, amount, ts) VALUES (?, ?, ?, ?, ?)";
                 String updateSrc = "UPDATE accounts SET balance = balance - ? WHERE id = ?";
                 String updateDst = "UPDATE accounts SET balance = balance + ? WHERE id = ?";
 
-                // Initialize it to the current position.
                 long batchStartIndex = tailer.index();
 
                 try (PreparedStatement psLedger = conn.prepareStatement(insertLedger);
@@ -48,17 +48,25 @@ public class AsyncReplicator implements Runnable {
                         boolean found = tailer.readDocument(r -> {
                             r.read("txn").marshallable(m -> {
                                 try {
+                                    // [UPDATE 2] Read the ID we added in the previous step
+                                    long txnId = m.read("id").int64();
                                     long src = m.read("src").int64();
                                     long dst = m.read("dst").int64();
                                     long amt = m.read("amt").int64();
                                     long ts = m.read("ts").int64();
 
-                                    psLedger.setLong(1, src);
-                                    psLedger.setLong(2, dst);
-                                    psLedger.setLong(3, amt);
-                                    psLedger.setLong(4, ts);
+                                    // [UPDATE 3] Convert to Hex String (Reference Code)
+                                    String ref = Long.toHexString(txnId).toUpperCase();
+
+                                    // [UPDATE 4] Set the reference in the PreparedStatement
+                                    psLedger.setString(1, ref);
+                                    psLedger.setLong(2, src);
+                                    psLedger.setLong(3, dst);
+                                    psLedger.setLong(4, amt);
+                                    psLedger.setLong(5, ts);
                                     psLedger.addBatch();
 
+                                    // Balance Updates (Unchanged)
                                     psSrc.setLong(1, amt);
                                     psSrc.setLong(2, src);
                                     psSrc.addBatch();
@@ -78,14 +86,12 @@ public class AsyncReplicator implements Runnable {
                             if (batchCount >= BATCH_SIZE) {
                                 flushBatch(conn, psLedger, psSrc, psDst);
                                 batchCount = 0;
-                                // SUCCESS: Move the checkpoint forward
                                 batchStartIndex = tailer.index();
                             }
                         } else {
                             if (batchCount > 0) {
                                 flushBatch(conn, psLedger, psSrc, psDst);
                                 batchCount = 0;
-                                // SUCCESS: Move the checkpoint forward
                                 batchStartIndex = tailer.index();
                             }
                             try { Thread.sleep(10); } catch (InterruptedException ignored) {}

@@ -1,20 +1,38 @@
 package io.extio.learn.config;
 
-/**
- * @author rpamu 29-11-2025
- */
+import io.helidon.config.Config;
+import io.helidon.config.ConfigFilters; // <--- Import this
+import io.helidon.config.ConfigSources;
+
 public class AppConfig {
-    // 1. Ledger Path (Variable as requested)
-    public static final String LEDGER_PATH = "bank-ledger";
 
-    // 2. Ring Buffer Size (Must be power of 2, e.g., 65536, 131072)
-    public static final int RING_BUFFER_SIZE = 131072;
+    public static final String LEDGER_PATH;
+    public static final int RING_BUFFER_SIZE;
+    public static final int HTTP_PORT;
+    public static final String DB_URL;
+    public static final String DB_USER;
+    public static final String DB_PASS;
 
-    // 3. Port
-    public static final int HTTP_PORT = 8080;
+    static {
+        Config config = Config.builder()
+                .sources(
+                        ConfigSources.environmentVariables(),
+                        ConfigSources.classpath("application.properties")
+                )
+                // CORRECTED FIX for Helidon 4:
+                .addFilter(ConfigFilters.valueResolving())
+                .build();
 
-    // DB Config
-    public static final String DB_URL = "jdbc:postgresql://192.168.1.99:54321/fastpath_db"; // Update DB Name
-    public static final String DB_USER = "az_postgress_user"; // Update User
-    public static final String DB_PASS = "NwQsR@404#123"; // Update Password
+        LEDGER_PATH = config.get("app.ledger.path").asString().orElse("bank-ledger");
+        RING_BUFFER_SIZE = config.get("app.ring.size").asInt().orElse(131072);
+        HTTP_PORT = config.get("server.port").asInt().orElse(8080);
+
+        DB_URL = config.get("db.url").asString()
+                .orElseThrow(() -> new IllegalStateException("Missing db.url"));
+
+        DB_USER = config.get("db.user").asString().orElse("postgres");
+        DB_PASS = config.get("db.pass").asString().orElse("password");
+
+        System.out.println("Configuration Loaded via Helidon Config");
+    }
 }
