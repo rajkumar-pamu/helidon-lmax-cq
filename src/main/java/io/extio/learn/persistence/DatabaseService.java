@@ -5,13 +5,16 @@ import io.extio.learn.model.Account;
 import org.agrona.collections.Long2ObjectHashMap;
 
 import java.sql.*;
+import java.util.Map;
 
 /**
  * @author rpamu 29-11-2025
  */
 public class DatabaseService {
 
-    public void loadAccountsIntoMemory(Long2ObjectHashMap<Account> map) {
+    // [CHANGE] Update signature to accept generic Map<Long, Account>
+    // This allows passing ChronicleMap, HashMap, or Long2ObjectHashMap
+    public void loadAccountsIntoMemory(Map<Long, Account> map) {
         System.out.println("Connecting to PostgreSQL...");
 
         String sql = "SELECT id, balance, status, currency FROM accounts";
@@ -28,7 +31,7 @@ public class DatabaseService {
                 int status = rs.getInt("status");
                 String curr = rs.getString("currency");
 
-                // Populate the Agrona Map directly
+                // [NOTE] Autoboxing (long -> Long) handles the key conversion automatically
                 map.put(id, new Account(id, bal, status, curr));
                 count++;
             }

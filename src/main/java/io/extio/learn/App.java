@@ -6,7 +6,7 @@ import com.lmax.disruptor.util.DaemonThreadFactory;
 import io.extio.learn.config.AppConfig;
 import io.extio.learn.core.TransactionEngine;
 import io.extio.learn.model.BankEvent;
-import io.extio.learn.persistence.AsyncReplicator; // Import this
+import io.extio.learn.persistence.AsyncReplicator;
 import io.extio.learn.persistence.DatabaseService;
 import io.extio.learn.persistence.LedgerService;
 import io.extio.learn.web.BankRouter;
@@ -14,24 +14,28 @@ import io.helidon.webserver.WebServer;
 
 public class App {
 
-    public static void main(String[] args) {
-        System.out.println("Starting HFT Engine (Full Architecture)...");
+    public static void main(String[] args) throws InterruptedException {
+        System.out.println("Starting HFT Engine (Robust Architecture)...");
 
         // 1. Persistence Layers
         LedgerService ledger = new LedgerService(AppConfig.LEDGER_PATH);
         DatabaseService dbService = new DatabaseService();
 
         // 2. Start Async DB Replicator (Background Thread)
-        // This will sync Chronicle Queue -> Postgres
         AsyncReplicator replicator = new AsyncReplicator(ledger.getQueue());
         Thread replicatorThread = new Thread(replicator);
         replicatorThread.setName("Async-DB-Replicator");
         replicatorThread.start();
 
-        // 3. Engine
+        // 3. [BLOCKING] Wait for DB to catch up with Journal
+        // This ensures Postgres has ALL transactions from the previous run
+        replicator.awaitStartupSync();
+
+        // 4. Engine
+        // Now it's safe to load from DB because we know DB is current.
         TransactionEngine engine = new TransactionEngine(ledger, dbService);
 
-        // 4. Disruptor
+        // 5. Disruptor
         Disruptor<BankEvent> disruptor = new Disruptor<>(
                 BankEvent::new,
                 AppConfig.RING_BUFFER_SIZE,
@@ -40,7 +44,7 @@ public class App {
         disruptor.handleEventsWith(engine);
         RingBuffer<BankEvent> ringBuffer = disruptor.start();
 
-        // 5. Web
+        // 6. Web
         BankRouter router = new BankRouter(ringBuffer);
         WebServer.builder()
                 .port(AppConfig.HTTP_PORT)

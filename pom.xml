@@ -13,7 +13,20 @@
     <maven.compiler.target>21</maven.compiler.target>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <helidon.version>4.0.5</helidon.version>
+    <chronicle.bom.version>2.25ea15</chronicle.bom.version>
   </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>net.openhft</groupId>
+        <artifactId>chronicle-bom</artifactId>
+        <version>${chronicle.bom.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <dependencies>
     <dependency>
@@ -37,7 +50,11 @@
     <dependency>
       <groupId>net.openhft</groupId>
       <artifactId>chronicle-queue</artifactId>
-      <version>5.25ea5</version>
+    </dependency>
+
+    <dependency>
+      <groupId>net.openhft</groupId>
+      <artifactId>chronicle-map</artifactId>
     </dependency>
 
     <dependency>
