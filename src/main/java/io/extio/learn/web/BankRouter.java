@@ -4,16 +4,14 @@ import com.dslplatform.json.DslJson;
 import com.dslplatform.json.runtime.Settings;
 import com.lmax.disruptor.RingBuffer;
 import io.extio.learn.model.BankEvent;
-import io.extio.learn.model.TransferRequest;
+import io.extio.learn.model.InboundRequest;
+import io.extio.learn.model.ServiceResponse;
 import io.helidon.webserver.http.HttpRules;
 import io.helidon.webserver.http.ServerRequest;
 import io.helidon.webserver.http.ServerResponse;
 
 import java.util.concurrent.CompletableFuture;
 
-/**
- * @author rpamu 29-11-2025
- */
 public class BankRouter {
 
     private final RingBuffer<BankEvent> ringBuffer;
@@ -32,40 +30,78 @@ public class BankRouter {
     private void transfer(ServerRequest req, ServerResponse res) {
         try {
             byte[] bytes = req.content().as(byte[].class);
-            TransferRequest dto = dslJson.deserialize(TransferRequest.class, bytes, bytes.length);
 
-            CompletableFuture<String> future = new CompletableFuture<>();
+            // [CRITICAL FIX] 1. Empty Body Check
+            if (bytes == null || bytes.length == 0) {
+                res.status(400).send("Empty Request Body");
+                return;
+            }
+
+            InboundRequest dto = dslJson.deserialize(InboundRequest.class, bytes, bytes.length);
+
+            // [CRITICAL FIX] 2. JSON Structure Validation
+            // Prevent NullPointerException in the publisher if data is missing
+            if (dto == null || dto.request_data == null) {
+                res.status(400).send("Invalid JSON: 'request_data' is missing");
+                return;
+            }
+
+            CompletableFuture<ServiceResponse> future = new CompletableFuture<>();
+
             ringBuffer.publishEvent((e, s) -> {
                 e.type = BankEvent.Type.TRANSFER;
-                e.sourceId = dto.source_acc;
-                e.destId = dto.dest_acc;
-                e.amount = dto.amt;
+                e.sourceId = dto.request_data.source_acc;
+                e.destId = dto.request_data.dest_acc;
+                e.amount = dto.request_data.amt;
+                e.identifier = dto.request_identifier;
                 e.responseBridge = future;
             });
 
-            String result = future.get();
-            int code = result.contains("SUCCESS") ? 200 : 409;
-            res.status(code).header("Content-Type", "application/json").send(result);
+            ServiceResponse result = future.get();
+
+            if (result.isSuccess()) {
+                res.status(200)
+                        .header("Content-Type", "application/json")
+                        .send(result.payload);
+            } else {
+                res.status(result.status.httpCode)
+                        .header("Content-Type", "text/plain")
+                        .send(result.payload);
+            }
+
         } catch (Exception e) {
-            res.status(500).send("{\"status\":\"INTERNAL_ERROR\"}");
+            e.printStackTrace();
+            res.status(500)
+                    .header("Content-Type", "text/plain")
+                    .send("Internal Server Error");
         }
     }
 
     private void balance(ServerRequest req, ServerResponse res) {
         try {
             long id = Long.parseLong(req.path().pathParameters().get("id"));
-            CompletableFuture<String> future = new CompletableFuture<>();
+            CompletableFuture<ServiceResponse> future = new CompletableFuture<>();
+
             ringBuffer.publishEvent((e, s) -> {
                 e.type = BankEvent.Type.BALANCE_CHECK;
                 e.sourceId = id;
                 e.responseBridge = future;
             });
 
-            String result = future.get();
-            int code = result.contains("NOT_FOUND") ? 404 : 200;
-            res.status(code).header("Content-Type", "application/json").send(result);
+            ServiceResponse result = future.get();
+
+            if (result.isSuccess()) {
+                res.status(200)
+                        .header("Content-Type", "application/json")
+                        .send(result.payload);
+            } else {
+                res.status(result.status.httpCode)
+                        .header("Content-Type", "text/plain")
+                        .send(result.payload);
+            }
+
         } catch (Exception e) {
-            res.status(400).send("Invalid ID");
+            res.status(400).send("Invalid ID Format");
         }
     }
 }

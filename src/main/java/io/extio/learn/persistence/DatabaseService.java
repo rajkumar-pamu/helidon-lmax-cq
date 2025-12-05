@@ -12,8 +12,6 @@ import java.util.Map;
  */
 public class DatabaseService {
 
-    // [CHANGE] Update signature to accept generic Map<Long, Account>
-    // This allows passing ChronicleMap, HashMap, or Long2ObjectHashMap
     public void loadAccountsIntoMemory(Map<Long, Account> map) {
         System.out.println("Connecting to PostgreSQL...");
 
